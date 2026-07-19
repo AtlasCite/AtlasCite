@@ -11,7 +11,7 @@
 | pnpm | 11.15.0 |
 | Ollama | 0.32.1 |
 
-Python 的完整依賴由 `backend/requirements.lock` 固定，前端完整依賴由 `pnpm-lock.yaml` 固定，Docker 服務版本由 `compose.yaml` 固定。詳細清單見 [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)。
+Python 開發用的直接套件與版本全部明列在 `environment.yml`，完整間接依賴由 `backend/uv.lock` 與 `backend/requirements.lock` 固定。前端完整依賴由 `package.json` 與 `pnpm-lock.yaml` 固定，Docker 服務版本由 `compose.yaml` 固定。
 
 ## 1. 安裝必要程式
 
