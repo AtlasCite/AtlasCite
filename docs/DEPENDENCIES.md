@@ -8,6 +8,7 @@
 |---|---:|---|
 | Python | 3.12.13 | FastAPI、Celery、RAG |
 | Miniconda | 最新穩定版 | 隔離 Python 環境 |
+| pip | 25.1.1 | 依 lockfile 安裝 Python 套件 |
 | uv | 0.11.8 | Python 鎖版與同步 |
 | Node.js | 24.15.0 | Next.js 執行環境 |
 | pnpm | 11.15.0 | JavaScript 套件管理 |
