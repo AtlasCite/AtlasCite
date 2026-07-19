@@ -1,0 +1,8 @@
+name: atlascite
+channels:
+  - defaults
+dependencies:
+  - python=3.12.13
+  - pip=25.1
+  - pip:
+      - uv==0.11.8

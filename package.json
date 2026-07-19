@@ -1,0 +1,21 @@
+{
+  "name": "atlascite",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.15.0",
+  "engines": {
+    "node": "24.15.0",
+    "pnpm": "11.15.0"
+  },
+  "scripts": {
+    "dev": "corepack pnpm --filter @atlascite/frontend dev",
+    "build": "corepack pnpm --filter @atlascite/frontend build",
+    "format": "corepack pnpm --filter @atlascite/frontend format",
+    "format:check": "corepack pnpm --filter @atlascite/frontend format:check",
+    "lint": "corepack pnpm --filter @atlascite/frontend lint",
+    "typecheck": "corepack pnpm --filter @atlascite/frontend typecheck",
+    "test": "corepack pnpm --filter @atlascite/frontend test",
+    "test:coverage": "corepack pnpm --filter @atlascite/frontend test:coverage",
+    "test:e2e": "corepack pnpm --filter @atlascite/frontend test:e2e"
+  }
+}

@@ -1,0 +1,93 @@
+version: "3"
+
+vars:
+  BACKEND_DIR: backend
+  PYTHON:
+    sh: python -c "import sys; print(sys.executable)"
+
+tasks:
+  setup:
+    desc: Install all frontend and backend dependencies
+    cmds:
+      - corepack enable
+      - corepack pnpm install --frozen-lockfile
+      - uv export --project {{.BACKEND_DIR}} --all-groups --frozen --no-emit-project --output-file {{.BACKEND_DIR}}/requirements.lock
+      - uv pip sync --python "{{.PYTHON}}" {{.BACKEND_DIR}}/requirements.lock
+
+  dev:infra:
+    desc: Start PostgreSQL, Redis, and MinIO
+    cmds:
+      - docker compose up -d postgres redis minio minio-init
+
+  dev:backend:
+    desc: Start the FastAPI development server
+    dir: "{{.BACKEND_DIR}}"
+    cmds:
+      - uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+  dev:worker:
+    desc: Start the Celery development worker
+    dir: "{{.BACKEND_DIR}}"
+    cmds:
+      - celery -A app.worker.celery_app worker --loglevel=INFO --pool=solo
+
+  dev:frontend:
+    desc: Start the Next.js development server
+    cmds:
+      - corepack pnpm dev
+
+  lint:
+    desc: Run all linters
+    cmds:
+      - corepack pnpm lint
+      - ruff check {{.BACKEND_DIR}}/app {{.BACKEND_DIR}}/tests
+
+  format:
+    desc: Format frontend and backend source
+    cmds:
+      - corepack pnpm format
+      - ruff check --fix {{.BACKEND_DIR}}/app {{.BACKEND_DIR}}/tests
+      - ruff format {{.BACKEND_DIR}}/app {{.BACKEND_DIR}}/tests
+
+  format:check:
+    desc: Check formatting without modifying files
+    cmds:
+      - corepack pnpm format:check
+      - ruff format --check {{.BACKEND_DIR}}/app {{.BACKEND_DIR}}/tests
+
+  typecheck:
+    desc: Run frontend and backend type checking
+    cmds:
+      - corepack pnpm typecheck
+      - mypy --config-file {{.BACKEND_DIR}}/pyproject.toml {{.BACKEND_DIR}}/app
+
+  test:
+    desc: Run frontend and backend tests
+    cmds:
+      - corepack pnpm test
+      - pytest -c {{.BACKEND_DIR}}/pyproject.toml {{.BACKEND_DIR}}/tests
+
+  build:
+    desc: Build the frontend and backend container images
+    cmds:
+      - corepack pnpm build
+      - docker compose build backend worker
+
+  check:
+    desc: Run the local CI-equivalent checks
+    deps: [format:check, lint, typecheck, test, build]
+
+  compose:up:
+    desc: Start the complete core stack
+    cmds:
+      - docker compose up -d --build
+
+  compose:down:
+    desc: Stop the core stack without deleting data
+    cmds:
+      - docker compose down
+
+  compose:logs:
+    desc: Follow logs for the core stack
+    cmds:
+      - docker compose logs -f
