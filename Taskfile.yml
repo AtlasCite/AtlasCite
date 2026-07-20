@@ -2,17 +2,14 @@ version: "3"
 
 vars:
   BACKEND_DIR: backend
-  PYTHON:
-    sh: python -c "import sys; print(sys.executable)"
 
 tasks:
   setup:
     desc: Install all frontend and backend dependencies
     cmds:
+      - conda env update -n atlascite -f environment.yml --prune
       - corepack enable
       - corepack pnpm install --frozen-lockfile
-      - uv export --project {{.BACKEND_DIR}} --all-groups --frozen --no-emit-project --output-file {{.BACKEND_DIR}}/requirements.lock
-      - uv pip sync --python "{{.PYTHON}}" {{.BACKEND_DIR}}/requirements.lock
 
   dev:infra:
     desc: Start PostgreSQL, Redis, and MinIO
@@ -23,7 +20,7 @@ tasks:
     desc: Start the FastAPI development server
     dir: "{{.BACKEND_DIR}}"
     cmds:
-      - uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+      - uvicorn app.main:app --reload --host 0.0.0.0 --port 8080
 
   dev:worker:
     desc: Start the Celery development worker

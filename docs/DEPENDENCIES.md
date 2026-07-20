@@ -1,6 +1,6 @@
 # AtlasCite 版本基準
 
-本文件列出團隊必須使用的直接依賴版本。間接依賴的完整版本分別記錄於 `pnpm-lock.yaml`、`backend/uv.lock` 與 `backend/requirements.lock`，請勿手動修改 lockfile。
+本文件列出團隊必須使用的直接依賴版本。間接依賴的完整版本分別記錄於 `pnpm-lock.yaml` 與 `backend/uv.lock`，請勿手動修改 lockfile。
 
 ## 開發工具
 
@@ -56,6 +56,6 @@
 
 1. 在獨立 branch 修改 manifest。
 2. 前端執行 `corepack pnpm install` 更新 lockfile。
-3. 後端執行 `uv lock`，再匯出 `backend/requirements.lock`。
+3. 後端執行 `uv lock` 更新 `backend/uv.lock`。
 4. 跑完格式、lint、typecheck、測試與 build。
 5. PR 必須說明升級原因、breaking changes 與 rollback 方法。

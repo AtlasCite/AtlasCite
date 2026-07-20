@@ -38,7 +38,7 @@ jobs:
           enable-cache: true
       - uses: actions/setup-python@v6
         with:
-          python-version-file: .python-version
+          python-version: "3.12.13"
       - run: uv sync --project backend --all-groups --frozen
       - run: uv run --project backend ruff format --check backend/app backend/tests
       - run: uv run --project backend ruff check backend/app backend/tests
