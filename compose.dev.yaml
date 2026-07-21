@@ -1,0 +1,75 @@
+services:
+  frontend:
+    build:
+      target: development
+    command: ["pnpm", "--filter", "@atlascite/frontend", "dev", "--hostname", "0.0.0.0"]
+    environment:
+      NODE_ENV: development
+      WATCHPACK_POLLING: ${WATCHPACK_POLLING:-true}
+    volumes:
+      - ./frontend:/app/frontend
+      - frontend-node-modules:/app/node_modules
+      - frontend-package-node-modules:/app/frontend/node_modules
+    develop:
+      watch:
+        - action: sync
+          path: ./frontend
+          target: /app/frontend
+          ignore:
+            - node_modules/
+            - .next/
+            - coverage/
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./frontend/package.json
+        - action: rebuild
+          path: ./pnpm-lock.yaml
+        - action: rebuild
+          path: ./pnpm-workspace.yaml
+
+  backend:
+    build:
+      target: development
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
+    develop:
+      watch:
+        - action: sync
+          path: ./backend/app
+          target: /app/app
+          ignore:
+            - __pycache__/
+            - .pytest_cache/
+        - action: sync
+          path: ./backend/tests
+          target: /app/tests
+          ignore:
+            - __pycache__/
+            - .pytest_cache/
+        - action: rebuild
+          path: ./backend/pyproject.toml
+        - action: rebuild
+          path: ./backend/uv.lock
+
+  worker:
+    build:
+      target: development
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=INFO", "--pool=solo"]
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/tests:/app/tests
+
+  postgres:
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+
+  redis:
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+
+volumes:
+  frontend-node-modules:
+  frontend-package-node-modules:

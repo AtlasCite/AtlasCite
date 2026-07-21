@@ -3,6 +3,8 @@
 .agents
 .codex
 .env
+.env.*
+!.env.example
 node_modules
 **/node_modules
 **/.next
@@ -15,3 +17,8 @@ coverage
 playwright-report
 test-results
 evals/reports
+*.pyc
+*.log
+.vscode
+.idea
+.DS_Store

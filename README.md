@@ -1,203 +1,198 @@
 # AtlasCite 安裝與執行
 
-## 固定版本
+AtlasCite 的建議開發方式是完整 Docker 環境。主機只需要 Git、Docker Desktop（Windows/macOS）或 Docker Engine（Linux），以及 Docker Compose v2；不需要預先安裝 Python、Conda、uv、Node.js、pnpm、PostgreSQL、Redis 或 MinIO。
 
-| 項目 | 版本 |
-|---|---:|
-| Python | 3.12.13 |
-| pip | 25.1.1 |
-| uv | 0.11.8 |
-| Node.js | 24.15.0 |
-| pnpm | 11.15.0 |
-| Ollama | 0.32.1 |
-
-Python 開發用的直接套件與版本全部明列在 `environment.yml`，完整間接依賴由 `backend/uv.lock` 與 `backend/requirements.lock` 固定。前端完整依賴由 `package.json` 與 `pnpm-lock.yaml` 固定，Docker 服務版本由 `compose.yaml` 固定。
-
-## 1. 安裝必要程式
-
-Windows 需先安裝：
-
-- Git
-- GitHub CLI
-- Miniconda
-- Node.js 24.15.0
-- Docker Desktop（使用 WSL 2）
-- Ollama 0.32.1
-- NVIDIA Driver
-
-重新開啟 PowerShell，確認：
-
-```powershell
-git --version
-gh --version
-conda --version
-node --version
-docker --version
-docker compose version
-ollama --version
-nvidia-smi
-```
-
-`node --version` 必須是 `v24.15.0`。
-
-## 2. Clone 專案
-
-```powershell
-gh auth login
+```bash
 git clone https://github.com/AtlasCite/AtlasCite.git
 cd AtlasCite
+cp .env.example .env
+docker compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
-## 3. 建立完整 Conda 環境
+Windows PowerShell 請以 `Copy-Item .env.example .env` 取代 `cp`。
 
-第一次安裝：
+## 1. Prerequisites
 
-```powershell
-conda env create -f environment.yml
-conda activate atlascite
+- Git
+- Docker Desktop 或 Docker Engine
+- Docker Compose v2
+- 首次拉取 images、套件與 Ollama models 所需的網路及磁碟空間
+
+```bash
+git --version
+docker --version
+docker compose version
 ```
 
-已經有環境時：
+固定 runtime 版本為 Python 3.12.13、uv 0.11.8、Node.js 24.15.0、pnpm 11.15.0、Next.js 16.2.10、PostgreSQL 17 + pgvector 0.8.1、Redis 8.0.1、Ollama 0.32.1、Celery 5.6.3 與 FastAPI 0.139.2。
 
-```powershell
-conda env update -n atlascite -f environment.yml --prune
-conda activate atlascite
+`.env.example` 僅供本機開發。`.env` 已由 Git 與 Docker build context 排除；production 請使用 secret manager 或部署平台的 secrets，不要沿用範例密碼。
+
+## 2. Full Docker development
+
+```bash
+cp .env.example .env
+docker compose -f compose.yaml -f compose.dev.yaml up --build
 ```
 
-確認版本與環境位置：
+此模式執行 `next dev`、`uvicorn --reload`，並將 source bind mount 至 container。Linux container 的 `node_modules` 與 `.venv` 存於 named volumes，不會被 Windows/macOS host 的 dependency directory 覆蓋。
 
-```powershell
-python --version
-pip --version
-uv --version
-python -c "import sys; print(sys.executable)"
+不需要 hot reload 時，也可使用共同的 production targets 啟動完整 stack：
+
+```bash
+docker compose up --build
 ```
 
-Python 路徑必須包含 `envs\atlascite`。`environment.yml` 會安裝 backend runtime、開發、測試與 RAG evaluation 的完整 Python dependencies。
+## 3. Docker Compose Watch
 
-## 4. 安裝前端套件
+Compose Watch 可同步 source，並在 dependency manifests 改變時 rebuild：
 
-```powershell
-corepack enable
-corepack prepare pnpm@11.15.0 --activate
-corepack pnpm --version
-corepack pnpm install --frozen-lockfile
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml watch
 ```
 
-pnpm 必須是 `11.15.0`。
+`package.json`、`frontend/package.json`、`pnpm-lock.yaml`、`pnpm-workspace.yaml`、`backend/pyproject.toml` 與 `backend/uv.lock` 會觸發 rebuild。不使用 Watch 時，第 2 節的 bind mounts 仍提供 hot reload fallback。
 
-## 5. 建立環境變數
+Docker Desktop 在 Windows/macOS 上的 bind-mount 檔案事件與大量小檔案 I/O 可能比原生 Linux 慢；`WATCHPACK_POLLING=true` 提升可靠性但會增加 CPU 使用量，可在 `.env` 覆寫。
 
-```powershell
-Copy-Item .env.example .env
+## 4. Production-like mode
+
+```bash
+docker compose -f compose.yaml -f compose.prod.yaml up --build -d
+docker compose -f compose.yaml -f compose.prod.yaml ps
 ```
 
-本機開發可先使用預設值。`.env` 不可 commit。
+此模式沒有 source bind mounts，frontend 使用 Next.js standalone runner，backend 排除 dev 與 eval dependency groups，Celery 使用 Linux container 的 prefork pool。可用 `CELERY_CONCURRENCY` 調整 worker concurrency（預設 2）。PostgreSQL 與 Redis 不暴露 host ports；MinIO API/Console 因本機驗證需求保留。
 
-## 6. 安裝模型
+這是本機 production-like 驗證，不是完整 production 部署方案。
 
-開啟 Ollama 後執行：
+## 5. Ollama CPU container mode（預設）
+
+`ollama` 與 `ollama-init` 預設使用 `ollama/ollama:0.32.1`。models 存在 `ollama-data` named volume，不會寫進 repository 或 image。首次啟動會下載 `qwen3:8b` 與 `bge-m3`，下載量大且純 CPU inference 較慢；後續啟動會重用已存在 models。
+
+初始化失敗可重試：
+
+```bash
+docker compose run --rm ollama-init
+```
+
+查看下載狀態：
+
+```bash
+docker compose logs -f ollama-init
+docker compose exec ollama ollama list
+```
+
+## 6. Windows host Ollama GPU mode
+
+先在 Windows host 啟動 Ollama 0.32.1 並下載 models：
 
 ```powershell
 ollama pull qwen3:8b
 ollama pull bge-m3
-ollama list
+$env:OLLAMA_BASE_URL="http://host.docker.internal:11434"
+docker compose -f compose.yaml -f compose.dev.yaml up --build --scale ollama=0 --scale ollama-init=0
 ```
 
-RTX 4060 與 RTX 4070 都使用這兩個相同 model tag。
+Compose 內的 backend/worker 會使用 host URL，且不啟動 CPU Ollama containers。Docker Desktop 原生提供 `host.docker.internal`。
 
-## 7. 用 Docker 啟動整個專案
+Linux host 使用 host Ollama 時，將 `OLLAMA_BASE_URL` 設為 host 可達位址；若使用 `host.docker.internal`，需在 Docker/Compose 環境明確配置 `host-gateway`。本專案未強制 NVIDIA Container Toolkit，也不假設所有 Linux 主機有 NVIDIA GPU。
 
-先開啟 Docker Desktop，等待 Engine running：
+## 7. Native development without Docker
 
-```powershell
-docker compose build
-docker compose up -d
-docker compose ps
+只有選擇原生開發才需要 Python/Conda、uv、Node.js 與 pnpm。基礎服務仍可用 Docker：
+
+```bash
+docker compose -f compose.yaml -f compose.dev.yaml up -d postgres redis minio minio-init ollama ollama-init
 ```
 
-服務位置：
+Backend（已建立並啟用符合 `environment.yml` 的環境）：
+
+```bash
+cd backend
+uv sync --frozen
+uvicorn app.main:app --reload --port 8080
+```
+
+Worker（Windows 原生執行才使用 `solo`）：
+
+```bash
+cd backend
+celery -A app.worker.celery_app worker --loglevel=INFO --pool=solo
+```
+
+Frontend：
+
+```bash
+corepack enable
+corepack prepare pnpm@11.15.0 --activate
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+原生 backend 連線 container 基礎服務時，需把 `.env` 中 service DNS（例如 `postgres`、`redis`、`minio`）改為 host 可達的 `localhost` ports。
+
+## 8. Service URLs
 
 - Frontend：<http://localhost:3000>
 - Backend API：<http://localhost:8080>
 - Swagger：<http://localhost:8080/docs>
 - Health check：<http://localhost:8080/health/live>
+- MinIO API：<http://localhost:9000>
 - MinIO Console：<http://localhost:9001>
 
-查看 logs：
+## 9. Logs and checks
 
-```powershell
-docker compose logs -f
-```
-
-停止專案：
-
-```powershell
+```bash
+docker compose logs -f frontend
+docker compose logs -f backend
+docker compose logs -f worker
+docker compose -f compose.yaml -f compose.dev.yaml exec backend pytest
+docker compose -f compose.yaml -f compose.dev.yaml exec backend ruff check app tests
+docker compose -f compose.yaml -f compose.dev.yaml exec frontend pnpm lint
 docker compose down
 ```
 
-## 8. 不使用 Docker 執行開發服務
+## 10. Database migrations
 
-先啟動基礎服務：
+目前 repository 雖包含 Alembic dependency，但尚無 `alembic.ini`、migration environment 或 version files，因此 Compose 不執行不存在的 migration command。建立正式 migrations 後，應加入可重複執行的 `alembic upgrade head` one-shot service，並讓 backend/worker 等待其成功。
 
-```powershell
-docker compose up -d postgres redis minio minio-init
+目前 health readiness endpoint 只確認 API process，尚未探測 database、MinIO 或 Ollama；Compose 啟動順序會等待 PostgreSQL、Redis 及 MinIO bucket initialization。
+
+## 11. Resetting local data
+
+停止 containers：
+
+```bash
+docker compose down
 ```
 
-PowerShell 1：
+刪除所有本機資料：
 
-```powershell
-conda activate atlascite
-cd backend
-uvicorn app.main:app --reload --port 8080
+```bash
+docker compose down -v --remove-orphans
 ```
 
-PowerShell 2：
+警告：`down -v` 會永久刪除此 Compose project 的 PostgreSQL、Redis、MinIO、Ollama models，以及 development dependency volumes。下次啟動必須重新下載 models 與初始化資料。
 
-```powershell
-conda activate atlascite
-cd backend
-celery -A app.worker.celery_app worker --loglevel=INFO --pool=solo
-```
+## 12. Troubleshooting
 
-PowerShell 3：
+先驗證 merge 後設定：
 
-```powershell
-conda activate atlascite
-corepack pnpm dev
-```
-
-## 9. 提交前檢查
-
-```powershell
-conda activate atlascite
-corepack pnpm format:check
-corepack pnpm lint
-corepack pnpm typecheck
-corepack pnpm test
-corepack pnpm build
-ruff format --check backend/app backend/tests
-ruff check backend/app backend/tests
-mypy --config-file backend/pyproject.toml backend/app
-pytest -c backend/pyproject.toml backend/tests
+```bash
 docker compose config --quiet
+docker compose -f compose.yaml -f compose.dev.yaml config --quiet
+docker compose -f compose.yaml -f compose.prod.yaml config --quiet
 ```
 
-## 常見錯誤
+查看狀態與最近 logs：
 
-`conda` 找不到：
-
-```powershell
-conda init powershell
+```bash
+docker compose ps -a
+docker compose logs --tail=200 backend worker minio minio-init ollama ollama-init
 ```
 
-重新開啟 PowerShell。
-
-pnpm 版本錯誤：
-
-```powershell
-corepack prepare pnpm@11.15.0 --activate
-corepack pnpm --version
-```
-
-Docker 無法連線：開啟 Docker Desktop，等待 Engine running 後執行 `docker info`。
+- Port 被占用：修改 `.env` 的 `FRONTEND_PORT`、`API_PORT`、`MINIO_API_PORT` 或 `MINIO_CONSOLE_PORT`。
+- Ollama model 下載失敗：確認磁碟/網路後重跑 `docker compose run --rm ollama-init`。
+- Windows hot reload 沒反應：保留 `WATCHPACK_POLLING=true`，或改用 `docker compose ... watch`。
+- Dependency manifest 已改變：重新執行 `docker compose -f compose.yaml -f compose.dev.yaml up --build`。
